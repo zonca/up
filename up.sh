@@ -273,11 +273,33 @@ process.stdin.on("end", () => {
 '
 }
 
+_up_npm_outdated() {
+    # Print the names of installed globals whose registry latest differs from
+    # the installed version. Reinstalling the whole set every day rewrites
+    # several gigabytes of node_modules for nothing, so only this subset is
+    # passed to npm install.
+    npm outdated -g --json 2>/dev/null | node -e '
+let data = ""
+process.stdin.setEncoding("utf8")
+process.stdin.on("data", (chunk) => { data += chunk })
+process.stdin.on("end", () => {
+  let parsed
+  try { parsed = JSON.parse(data) } catch { return }
+  const skip = new Set(["npm", "corepack", "@deepseek-ai/dsh"])
+  for (const [name, info] of Object.entries(parsed)) {
+    if (skip.has(name) || !info) continue
+    if (info.latest && info.current !== info.latest) console.log(name)
+  }
+})
+'
+}
+
 up() {
     _up_self_update
     _up_ensure_runtime
 
     local installed_npm=()
+    local outdated_npm=()
     declare -A old_vers
 
     echo "Checking current versions..."
@@ -317,7 +339,11 @@ up() {
     sudo apt upgrade -y
 
     if [ ${#installed_npm[@]} -gt 0 ]; then
-        echo "Updating npm packages: ${installed_npm[*]}"
+        mapfile -t outdated_npm < <(_up_npm_outdated)
+    fi
+
+    if [ ${#outdated_npm[@]} -gt 0 ]; then
+        echo "Updating npm packages: ${outdated_npm[*]}"
         local prefix=$(npm config get prefix)
         # Clean up any root-owned or stale temporary directories from previous sudo runs or specific package installers
         sudo rm -rf "$prefix/lib/node_modules/@google/.gemini-cli-*" \
@@ -326,13 +352,15 @@ up() {
                    "$prefix/lib/node_modules/.opencode-ai-*"
         # A package that was unpublished upstream (npm 404) aborts the whole
         # batch, so fall back to one install per package and keep going.
-        if ! npm install -g "${installed_npm[@]}" --force; then
+        if ! npm install -g "${outdated_npm[@]}" --force; then
             echo "Batch npm update failed; retrying packages one at a time." >&2
-            for p in "${installed_npm[@]}"; do
+            for p in "${outdated_npm[@]}"; do
                 npm install -g "$p" --force \
                     || echo "WARNING: npm update failed for $p" >&2
             done
         fi
+    elif [ ${#installed_npm[@]} -gt 0 ]; then
+        echo "All npm globals are current."
     fi
 
     if command -v dsh >/dev/null 2>&1; then
