@@ -31,7 +31,9 @@ _up_self_update() {
 # pins it in its own peerDependencies; app-boot denies any plugin whose DSH
 # requirement does not match the running harness. Updating only the harness
 # would disable those plugins at the next boot, so the profiles are synced and
-# the web service restarted in the same run.
+# the web service restarted in the same run. A release that does not change can
+# still rewrite the global install (pnpm regenerates its store generation), so
+# the restart is driven by the install fingerprint, not by the version alone.
 # ---------------------------------------------------------------------------
 
 DSH_PACKAGE="@deepseek-ai/dsh"
@@ -115,6 +117,32 @@ try {
 NODE
 }
 
+# Fingerprint the exact file `dsh` executes, so a reinstall that keeps the same
+# release is still noticed. `pnpm add -g` regenerates its virtual store
+# generation on every run that writes, so the target path changes, while
+# `npm install -g --force` rewrites the package in place, so its inode and mtime
+# change. Neither is cosmetic: a running dsh-web.service keeps executing the old
+# files after they are deleted, and its HTTP routes disappear with them (every
+# page request after a reload answers an empty 404 until it is restarted).
+_dsh_install_fingerprint() {
+    local bin target
+    bin=$(command -v dsh 2>/dev/null)
+    if [ -z "$bin" ]; then
+        echo unknown
+        return 0
+    fi
+    # pnpm writes a shim script whose last line names the file it execs; npm
+    # links the bin to the package, so readlink resolves it.
+    target=$(sed -n 's/^# cmd-shim-target=//p' "$bin" 2>/dev/null | tail -1)
+    if [ -z "$target" ]; then
+        target=$(readlink -f "$bin" 2>/dev/null || printf '%s' "$bin")
+    fi
+    printf '%s inode=%s mtime=%s\n' \
+        "$target" \
+        "$(stat -c %i "$target" 2>/dev/null)" \
+        "$(stat -c %Y "$target" 2>/dev/null)"
+}
+
 _dsh_restart_web() {
     command -v systemctl >/dev/null 2>&1 || return 0
     export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -135,7 +163,7 @@ _dsh_restart_web() {
 }
 
 _up_dsh() {
-    local old new manager home manifest profile name status backup
+    local old new manager home manifest profile name status backup before after
 
     old=$(_dsh_version)
 
@@ -148,6 +176,7 @@ _up_dsh() {
         return 0
     fi
 
+    before=$(_dsh_install_fingerprint)
     echo "Updating DeepSeek Harness (dsh) with $manager..."
     if [ "$manager" = pnpm ]; then
         pnpm add -g "$DSH_PACKAGE@latest" || { echo "ERROR: dsh update failed." >&2; return 0; }
@@ -160,8 +189,18 @@ _up_dsh() {
         echo "ERROR: could not read the dsh version after the update." >&2
         return 0
     fi
-    if [ "$new" = "$old" ]; then
+    after=$(_dsh_install_fingerprint)
+    if [ "$new" = "$old" ] && [ "$before" = "$after" ]; then
         echo "DeepSeek Harness already up to date ($old)."
+        return 0
+    fi
+    if [ "$new" = "$old" ]; then
+        # Same release, but the global install was rewritten (pnpm bumps its
+        # store generation on every add that writes). Profile pins need no sync,
+        # but the service is now running files that no longer exist, so its UI
+        # routes are gone until it restarts.
+        echo "DeepSeek Harness $new was reinstalled in place; restarting the web UI."
+        _dsh_restart_web
         return 0
     fi
     echo "DeepSeek Harness: $old -> $new; syncing profiles..."
