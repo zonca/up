@@ -59,6 +59,17 @@ sidebar bundles. When the release changes, `up` therefore also:
 4. restarts `dsh-web.service` (unless `up` runs inside dsh itself, where the
    restart would kill the session).
 
+A reinstall that keeps the same release still rewrites the global install:
+`pnpm add -g` regenerates its virtual store generation and deletes the old tree,
+and `npm install -g --force` rewrites the package in place. A running
+`dsh-web.service` then executes files that no longer exist and its HTTP routes
+disappear (every page request after a reload answers an empty 404 and no
+content-type), so `up` fingerprints the file the `dsh` shim execs (path, inode
+and mtime, read from the shim's `# cmd-shim-target=` trailer) before and after
+the install and restarts the service whenever that fingerprint changed, even
+when the version string did not. The restart is skipped for hosts without the
+unit and when `up` itself runs inside dsh.
+
 ## Self-update
 
 The script checks for a newer version on GitHub each time it runs and updates itself automatically.

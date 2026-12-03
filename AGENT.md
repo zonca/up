@@ -14,9 +14,12 @@
 
 - `up.sh` — the entire script. Contains:
   - `_up_self_update()` — downloads latest from GitHub, replaces in-place if changed
-  - `_dsh_version`, `_dsh_sync_manifest`, `_dsh_restart_web`, `_up_dsh()` — DeepSeek
-    Harness update: pnpm global upgrade, profile plugin version sync (including
-    peers of `link:`/`file:` bundles), plugin reinstall and web service restart
+  - `_dsh_install_fingerprint`, `_dsh_version`, `_dsh_sync_manifest`, `_dsh_restart_web`,
+    `_up_dsh()` — DeepSeek Harness update: pnpm global upgrade, profile plugin
+    version sync (including peers of `link:`/`file:` bundles), plugin reinstall,
+    and a restart that is driven by the release *or* by the install fingerprint,
+    because a same-version `pnpm add -g` still regenerates the store generation
+    and leaves the running web service on deleted files
   - `up()` — main function: check versions, update apt, update npm, update CLIs, print report
 
 ## When modifying
