@@ -236,22 +236,58 @@ _up_dsh() {
     _dsh_restart_web
 }
 
+_up_ensure_runtime() {
+    # A cron job or systemd unit starts with a bare PATH that has no nvm node
+    # bin directory. On nebula that made every npm call here fail silently and
+    # the globals were never updated. Resolve nvm and ~/.local/bin first.
+    if ! command -v npm >/dev/null 2>&1; then
+        export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+        if [ -s "$NVM_DIR/nvm.sh" ]; then
+            . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 || true
+        fi
+    fi
+    case ":$PATH:" in
+        *":$HOME/.local/bin:"*) ;;
+        *) export PATH="$HOME/.local/bin:$PATH" ;;
+    esac
+}
+
+_up_npm_globals() {
+    # Print "<name>\t<version>" for every global npm package this script
+    # manages. dsh is updated by _up_dsh together with its profile manifests,
+    # so it is excluded here; npm and corepack ship with node.
+    npm ls -g --depth=0 --json 2>/dev/null | node -e '
+let data = ""
+process.stdin.setEncoding("utf8")
+process.stdin.on("data", (chunk) => { data += chunk })
+process.stdin.on("end", () => {
+  let parsed
+  try { parsed = JSON.parse(data) } catch { return }
+  const dependencies = parsed.dependencies || {}
+  const skip = new Set(["npm", "corepack", "@deepseek-ai/dsh"])
+  for (const name of Object.keys(dependencies).sort()) {
+    if (skip.has(name)) continue
+    console.log(name + "\t" + (dependencies[name].version || "unknown"))
+  }
+})
+'
+}
+
 up() {
     _up_self_update
+    _up_ensure_runtime
 
-    local npm_pkgs=("@google/gemini-cli" "@openai/codex" "opencode-ai" "@charmland/crush" "@qwen-code/qwen-code" "cline" "@bitwarden/cli" "@github/copilot" "@playwright/cli" "trello-cli")
     local installed_npm=()
     declare -A old_vers
 
     echo "Checking current versions..."
 
-    for p in "${npm_pkgs[@]}"; do
-        local version=$(npm list -g "$p" --depth=0 2>/dev/null | grep "$p" | rev | cut -d@ -f1 | rev || echo "")
-        if [ -n "$version" ] && [[ "$version" != *"empty"* ]]; then
-            installed_npm+=("$p")
-            old_vers["npm:$p"]="$version"
-        fi
-    done
+    local p v
+    while IFS=$'\t' read -r p v; do
+        [ -n "$p" ] || continue
+        installed_npm+=("$p")
+        old_vers["npm:$p"]="$v"
+    done < <(_up_npm_globals)
 
     if command -v gog >/dev/null 2>&1; then
         old_vers["gog"]=$(gog version | head -1 | awk "{print \$1}")
@@ -288,7 +324,15 @@ up() {
                    "$prefix/lib/node_modules/@openai/.codex-*" \
                    "$prefix/lib/node_modules/.codex-cli-*" \
                    "$prefix/lib/node_modules/.opencode-ai-*"
-        npm install -g "${installed_npm[@]}" --force
+        # A package that was unpublished upstream (npm 404) aborts the whole
+        # batch, so fall back to one install per package and keep going.
+        if ! npm install -g "${installed_npm[@]}" --force; then
+            echo "Batch npm update failed; retrying packages one at a time." >&2
+            for p in "${installed_npm[@]}"; do
+                npm install -g "$p" --force \
+                    || echo "WARNING: npm update failed for $p" >&2
+            done
+        fi
     fi
 
     if command -v dsh >/dev/null 2>&1; then
@@ -356,10 +400,10 @@ up() {
         done <<< "$apt_upgradable"
     fi
 
-    for p in "${installed_npm[@]}"; do
-        local new_v=$(npm list -g "$p" --depth=0 2>/dev/null | grep "$p" | rev | cut -d@ -f1 | rev || echo "N/A")
-        printf "%-30s | %-15s -> %-15s\n" "npm:$p" "${old_vers["npm:$p"]}" "$new_v"
-    done
+    while IFS=$'\t' read -r p new_v; do
+        [ -n "$p" ] || continue
+        printf "%-30s | %-15s -> %-15s\n" "npm:$p" "${old_vers["npm:$p"]:-unknown}" "$new_v"
+    done < <(_up_npm_globals)
 
     if command -v gog >/dev/null 2>&1; then
         local new_gog=$(gog version | head -1 | awk "{print \$1}")
