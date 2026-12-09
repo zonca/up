@@ -319,6 +319,10 @@ up() {
         old_vers["claude"]=$(claude --version 2>/dev/null | head -1 || echo "N/A")
     fi
 
+    if command -v goose >/dev/null 2>&1; then
+        old_vers["goose"]=$(goose --version 2>/dev/null | head -1 | awk "{print \$1}" || echo "N/A")
+    fi
+
     if command -v bw >/dev/null 2>&1; then
         old_vers["bw"]=$(bw --version 2>/dev/null | head -1 || echo "N/A")
     fi
@@ -389,6 +393,11 @@ up() {
         claude upgrade 2>/dev/null || true
     fi
 
+    if command -v goose >/dev/null 2>&1; then
+        echo "Updating goose CLI..."
+        goose update 2>&1 || echo "WARNING: goose update failed." >&2
+    fi
+
     if command -v copilot >/dev/null 2>&1; then
         copilot extension upgrade 2>/dev/null || true
     fi
@@ -441,6 +450,11 @@ up() {
     if command -v claude >/dev/null 2>&1; then
         local new_claude=$(claude --version 2>/dev/null | head -1 || echo "N/A")
         printf "%-30s | %-15s -> %-15s\n" "claude" "${old_vers["claude"]}" "$new_claude"
+    fi
+
+    if command -v goose >/dev/null 2>&1; then
+        local new_goose=$(goose --version 2>/dev/null | head -1 | awk "{print \$1}")
+        printf "%-30s | %-15s -> %-15s\n" "goose" "${old_vers["goose"]}" "$new_goose"
     fi
 
     if command -v bw >/dev/null 2>&1; then

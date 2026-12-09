@@ -21,6 +21,7 @@ A shell function that updates system packages and AI coding assistants in one co
 | DeepSeek Harness (`dsh`) | pnpm global, plus profile plugin sync |
 | gog | GitHub release via `gh` |
 | Claude Code | `claude upgrade` |
+| goose CLI | `goose update` |
 
 ## Install
 
