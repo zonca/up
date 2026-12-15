@@ -20,6 +20,7 @@ A shell function that updates system packages and AI coding assistants in one co
 | Playwright CLI | npm |
 | DeepSeek Harness (`dsh`) | pnpm global, plus profile plugin sync |
 | gog | GitHub release via `gh` |
+| aichat | GitHub release via `gh` |
 | Claude Code | `claude upgrade` |
 | goose CLI | `goose update` |
 
@@ -95,7 +96,7 @@ local npm_pkgs=("@google/gemini-cli" "@openai/codex" "opencode-ai")
 
 - Ubuntu/Debian (apt)
 - Node.js/npm (for npm packages)
-- `gh` CLI (for gog updates)
+- `gh` CLI (for gog and aichat updates)
 - `curl` (for self-update)
 
 ## License
