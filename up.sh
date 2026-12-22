@@ -394,27 +394,6 @@ up() {
         rm -rf "$temp_dir"
     fi
 
-    if command -v aichat >/dev/null 2>&1; then
-        echo "Updating aichat..."
-        local temp_dir=$(mktemp -d)
-        local arch="x86_64-unknown-linux-musl"
-        [ "$(uname -m)" = "aarch64" ] && arch="aarch64-unknown-linux-musl"
-
-        if gh release download --repo sigoden/aichat --pattern "aichat-*-${arch}.tar.gz" --dir "$temp_dir"; then
-            if ! tar -xzf "$temp_dir"/aichat-*-"${arch}".tar.gz -C "$temp_dir"; then
-                echo "Failed to extract aichat release; keeping existing aichat." >&2
-            elif ! "$temp_dir/aichat" --version >/dev/null 2>&1; then
-                echo "Extracted aichat binary does not run; keeping existing aichat." >&2
-            else
-                local aichat_path=$(which aichat)
-                install -m 755 "$temp_dir/aichat" "$aichat_path"
-                echo "aichat updated successfully at $aichat_path"
-            fi
-        else
-            echo "Failed to download aichat release." >&2
-        fi
-        rm -rf "$temp_dir"
-    fi
 
     if command -v claude >/dev/null 2>&1; then
         claude upgrade 2>/dev/null || true
