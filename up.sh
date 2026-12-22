@@ -378,13 +378,18 @@ up() {
         [ "$(uname -m)" = "aarch64" ] && arch="arm64"
 
         if gh release download --repo openclaw/gogcli --pattern "*linux_${arch}.tar.gz" --dir "$temp_dir"; then
-            tar -xzf "$temp_dir"/*linux_${arch}.tar.gz -C "$temp_dir"
-            local gog_path=$(which gog)
-            sudo mv "$temp_dir/gog" "$gog_path"
-            sudo chmod +x "$gog_path"
-            echo "gogcli updated successfully at $gog_path"
+            if ! tar -xzf "$temp_dir"/*linux_${arch}.tar.gz -C "$temp_dir"; then
+                echo "Failed to extract gogcli release; keeping existing gog." >&2
+            elif ! "$temp_dir/gog" --version >/dev/null 2>&1; then
+                echo "Extracted gog binary does not run; keeping existing gog." >&2
+            else
+                local gog_path=$(which gog)
+                sudo mv "$temp_dir/gog" "$gog_path"
+                sudo chmod +x "$gog_path"
+                echo "gogcli updated successfully at $gog_path"
+            fi
         else
-            echo "Failed to download gogcli release."
+            echo "Failed to download gogcli release." >&2
         fi
         rm -rf "$temp_dir"
     fi
@@ -396,10 +401,15 @@ up() {
         [ "$(uname -m)" = "aarch64" ] && arch="aarch64-unknown-linux-musl"
 
         if gh release download --repo sigoden/aichat --pattern "aichat-*-${arch}.tar.gz" --dir "$temp_dir"; then
-            tar -xzf "$temp_dir"/aichat-*-"${arch}".tar.gz -C "$temp_dir"
-            local aichat_path=$(which aichat)
-            install -m 755 "$temp_dir/aichat" "$aichat_path"
-            echo "aichat updated successfully at $aichat_path"
+            if ! tar -xzf "$temp_dir"/aichat-*-"${arch}".tar.gz -C "$temp_dir"; then
+                echo "Failed to extract aichat release; keeping existing aichat." >&2
+            elif ! "$temp_dir/aichat" --version >/dev/null 2>&1; then
+                echo "Extracted aichat binary does not run; keeping existing aichat." >&2
+            else
+                local aichat_path=$(which aichat)
+                install -m 755 "$temp_dir/aichat" "$aichat_path"
+                echo "aichat updated successfully at $aichat_path"
+            fi
         else
             echo "Failed to download aichat release." >&2
         fi
